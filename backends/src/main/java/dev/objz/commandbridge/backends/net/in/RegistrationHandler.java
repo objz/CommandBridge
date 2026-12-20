@@ -58,14 +58,16 @@ public final class RegistrationHandler extends InboundHandler {
         }
 
         if (rc == null || rc.commands() == null || rc.commands().isEmpty()) {
-            if (rc == null || rc.commands() == null)
+            Feedback f;
+            if (rc == null || rc.commands() == null) {
                 Log.warn("Received malformed REGISTER_COMMANDS. All commands unregistered");
-            else
+                f = new Feedback(0, 0, 1, List.of(),
+                        List.of("Received malformed registration request"));
+            } else {
                 Log.debug("The proxy has no commands for this server");
+                f = Feedback.empty();
+            }
             registeredCommands = List.of();
-            Feedback f = new Feedback(0, 0, 0,
-                    List.of("Received empty registration request"),
-                    List.of());
             reply(endpoint, env, MessageType.REGISTER_COMMANDS_RESULT, f).dispatch().exceptionally(ex -> {
                 Log.warn("Failed to send FEEDBACK: {}", ex.toString());
                 return null;

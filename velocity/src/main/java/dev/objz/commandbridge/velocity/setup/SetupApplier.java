@@ -6,6 +6,9 @@ import dev.objz.commandbridge.config.model.BackendsConfig;
 import dev.objz.commandbridge.config.model.EndpointType;
 import dev.objz.commandbridge.config.model.VelocityConfig;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -70,7 +73,7 @@ public final class SetupApplier {
                 || !Objects.equals(current.security(), next.security());
     }
 
-    /** Writes config.yml, the new servers in velocity.toml and data/setup.json. Returns what went wrong. */
+    /** Writes the config, example script, new Velocity servers and setup marker. Returns what went wrong. */
     public List<String> apply(VelocityConfig current, SetupPlan plan) {
         List<String> errors = new ArrayList<>();
         if (!new ConfigManager<>(dataDir, VelocityConfig.class).save(proxyConfig(current, plan))) {
@@ -88,6 +91,12 @@ public final class SetupApplier {
         }
 
         try {
+            writeExampleScript(plan);
+        } catch (IOException e) {
+            errors.add("Could not write scripts/example.yml: " + e.getMessage());
+        }
+
+        try {
             Path file = dataDir.resolve("data").resolve("setup.json");
             Files.createDirectories(file.getParent());
             Map<String, Object> saved = new LinkedHashMap<>();
@@ -99,5 +108,27 @@ public final class SetupApplier {
             errors.add("Could not write data/setup.json: " + e.getMessage());
         }
         return errors;
+    }
+
+    private void writeExampleScript(SetupPlan plan) throws IOException {
+        String template;
+        try (InputStream in = getClass().getResourceAsStream("/example.yml")) {
+            if (in == null)
+                throw new IOException("Bundled example.yml is missing");
+            template = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Path file = dataDir.resolve("scripts/example.yml");
+        if (Files.exists(file) && !Files.readString(file).equals(template))
+            return;
+
+        String targetId = plan.servers().isEmpty() ? plan.serverId() : plan.servers().getFirst().id();
+        String targetLocation = plan.servers().isEmpty() ? "VELOCITY" : "BACKEND";
+        String example = template
+                .replace("id: \"client-1\"\n    location: VELOCITY",
+                        "id: \"" + plan.serverId() + "\"\n    location: VELOCITY")
+                .replace("id: \"client-1\"\n      location: BACKEND",
+                        "id: \"" + targetId + "\"\n      location: " + targetLocation);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, example);
     }
 }

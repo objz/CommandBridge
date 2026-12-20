@@ -4,6 +4,7 @@
 
 - Live web script editor via `/cb editor`, with changes reviewed and confirmed through `/cb editor confirm <code>` before saving and reloading scripts.
 - Guided network setup via `/cb setup`, with console confirmation before applying configuration changes.
+- Setup fills the untouched example script with the actual proxy and backend IDs.
 - Backend pairing via `/cbc pair`, including a destination preview and console confirmation before saving connection settings.
 - Backend platform information in the proxy's server inventory.
 
@@ -15,6 +16,7 @@
 - Fixes for reconnect/authentication races, stale command registrations, remote-player permissions and dispatch validation.
 - Safer script/configuration and scheduled-task persistence, preserving unreadable task data instead of overwriting it.
 - Fixes for oversized time arguments, optional numeric arguments, plugin-message queues and diagnostics redaction.
+- Empty command synchronizations no longer warn or report registration failure; partial registrations are reported as failures.
 
 ## Upgrade notes
 

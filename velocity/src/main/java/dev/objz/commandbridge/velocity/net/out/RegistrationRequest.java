@@ -61,7 +61,8 @@ public final class RegistrationRequest extends OutboundHandler<RegistrationReque
 
                     Summary.feedbackSummary("Feedback", feedback, clientId);
                     Summary.feedbackDetails(feedback, clientId, false);
-                    notifyResult(ctx, feedback.succeeded() > 0);
+                    notifyResult(ctx, feedback.failed() == 0 && feedback.errors().isEmpty()
+                            && feedback.succeeded() == stubs.size());
                 } catch (Exception e) {
                     Log.error(e, "Failed to process registration feedback from '{}'",
                             clientId);

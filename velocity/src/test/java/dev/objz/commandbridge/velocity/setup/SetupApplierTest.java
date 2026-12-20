@@ -7,6 +7,10 @@ import dev.objz.commandbridge.config.model.BackendsConfig;
 import dev.objz.commandbridge.config.model.EndpointType;
 import dev.objz.commandbridge.config.model.TlsMode;
 import dev.objz.commandbridge.config.model.VelocityConfig;
+import dev.objz.commandbridge.scripting.ScriptLoader;
+import dev.objz.commandbridge.scripting.model.Script;
+import dev.objz.commandbridge.scripting.model.enums.Location;
+import dev.objz.commandbridge.scripting.model.records.mapping.IdMapping;
 import dev.objz.commandbridge.velocity.TestFixtures;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -98,6 +102,80 @@ class SetupApplierTest {
         JsonNode saved = new ObjectMapper().readTree(data.resolve("data").resolve("setup.json").toFile());
         assertEquals("play.example.net", saved.path("address").asText());
         assertEquals("creative", saved.path("servers").get(1).path("id").asText());
+    }
+
+    @Test
+    void setupCreatesExampleWithActualIds(@TempDir Path dir) throws Exception {
+        assertEquals(List.of(), new SetupApplier(dir, dir.resolve("velocity.toml"))
+                .apply(current(), withServers("localhost", List.of(
+                        new SetupPlan.Server("lobby", "localhost:25565", false)))));
+
+        Script script = example(dir);
+        assertEquals(List.of(new IdMapping("main-proxy", Location.VELOCITY)), script.register());
+        assertEquals(List.of(new IdMapping("lobby", Location.BACKEND)), script.defaults().execute());
+        assertFalse(script.enabled());
+    }
+
+    @Test
+    void setupPersonalizesTheUntouchedBundledExample(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("scripts/example.yml");
+        Files.createDirectories(file.getParent());
+        try (InputStream in = getClass().getResourceAsStream("/example.yml")) {
+            Files.copy(in, file);
+        }
+
+        assertEquals(List.of(), new SetupApplier(dir, dir.resolve("velocity.toml"))
+                .apply(current(), withServers("localhost", List.of(
+                        new SetupPlan.Server("survival", "localhost:25565", false)))));
+
+        Script script = example(dir);
+        assertEquals(List.of(new IdMapping("main-proxy", Location.VELOCITY)), script.register());
+        assertEquals(List.of(new IdMapping("survival", Location.BACKEND)), script.defaults().execute());
+    }
+
+    @Test
+    void setupLeavesEditedExamplesUntouched(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("scripts/example.yml");
+        Files.createDirectories(file.getParent());
+        String edited;
+        try (InputStream in = getClass().getResourceAsStream("/example.yml")) {
+            edited = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("enabled: false", "enabled: true");
+        }
+        Files.writeString(file, edited);
+
+        assertEquals(List.of(), new SetupApplier(dir, dir.resolve("velocity.toml"))
+                .apply(current(), withServers("localhost", List.of())));
+
+        assertEquals(edited, Files.readString(file));
+    }
+
+    @Test
+    void setupWithoutBackendsTargetsTheProxy(@TempDir Path dir) throws Exception {
+        assertEquals(List.of(), new SetupApplier(dir, dir.resolve("velocity.toml"))
+                .apply(current(), withServers("localhost", List.of())));
+
+        Script script = example(dir);
+        assertEquals(List.of(new IdMapping("main-proxy", Location.VELOCITY)), script.register());
+        assertEquals(script.register(), script.defaults().execute());
+    }
+
+    @Test
+    void setupReportsExampleWriteFailures(@TempDir Path dir) throws Exception {
+        Files.createDirectories(dir.resolve("scripts/example.yml"));
+
+        List<String> errors = new SetupApplier(dir, dir.resolve("velocity.toml"))
+                .apply(current(), withServers("localhost", List.of()));
+
+        assertTrue(errors.stream().anyMatch(e -> e.startsWith("Could not write scripts/example.yml:")));
+    }
+
+    private static Script example(Path dir) throws Exception {
+        try (InputStream in = Files.newInputStream(dir.resolve("scripts/example.yml"))) {
+            var result = ScriptLoader.loadResult(Script.class, in);
+            assertTrue(result.ok(), result.problems.toBulletedList("Example invalid"));
+            return result.value;
+        }
     }
 
     @Test

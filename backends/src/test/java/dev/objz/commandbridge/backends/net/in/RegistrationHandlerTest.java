@@ -106,15 +106,28 @@ final class RegistrationHandlerTest {
 
         assertEquals(List.of("unregisterAll"), registryCalls);
         assertTrue(handler.snapshotRegisteredCommands().isEmpty());
-        assertEquals(List.of("Received empty registration request"), feedback().warnings());
+        assertEquals(List.of("Received malformed registration request"), feedback().errors());
     }
 
     @Test
     void emptyRequestUnregistersEverything() throws Exception {
+        receive(commands("heal"));
+        endpoint.sent.clear();
+        registryCalls.clear();
+
         receive(commands());
 
         assertEquals(List.of("unregisterAll"), registryCalls);
-        assertEquals(0, feedback().requested());
+        assertTrue(handler.snapshotRegisteredCommands().isEmpty());
+        assertEquals(Feedback.empty(), feedback());
+    }
+
+    @Test
+    void missingCommandListIsReportedAsMalformed() throws Exception {
+        receive(Envelope.MAPPER.createObjectNode());
+
+        assertEquals(List.of("unregisterAll"), registryCalls);
+        assertEquals(List.of("Received malformed registration request"), feedback().errors());
     }
 
     @Test
